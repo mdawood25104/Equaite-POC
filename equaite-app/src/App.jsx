@@ -259,7 +259,122 @@ async function sLoadAll(prefix) {
   return items.filter(Boolean);
 }
 
-/* ============================== HAPPY FLOW AI GRADING ============================== */
+/* ============================== INITIAL SEED DATA ============================== */
+
+async function seedInitialData() {
+  const teacher = { id: "teacher-demo", name: "Ms. Sarah Bennett", role: "teacher" };
+  const s1 = { id: "student-demo-1", name: "Faraz Khan", role: "student" };
+  const s2 = { id: "student-demo-2", name: "Aliya Mohammed", role: "student" };
+
+  await Promise.all([
+    sSet(`user:${teacher.id}`, teacher),
+    sSet(`user:${s1.id}`, s1),
+    sSet(`user:${s2.id}`, s2)
+  ]);
+
+  const existingAssignments = await sLoadAll("assignment:");
+  if (existingAssignments.length === 0) {
+    const q1 = {
+      id: "q-demo-1",
+      text: "Describe two features of the growth of socialism in Whitechapel.",
+      maxMarks: 4,
+      markScheme: "Award 1 mark for each valid feature identified (up to 2 marks). Award up to 2 further marks for accurate supporting detail tied precisely to each feature (e.g. naming a specific migrant group, organisation, or publication). Generalised support without a specific name earns at most 1 of the 2 detail marks.",
+    };
+    const q2 = {
+      id: "q-demo-2",
+      text: "Explain how living conditions in Whitechapel contributed to high crime rates in the late 19th century.",
+      maxMarks: 6,
+      markScheme: "Award up to 3 marks for identifying factors (overcrowding, rookeries, lack of employment). Award up to 3 marks for linking these factors directly to crime (alcoholism, theft, difficulty in policing dark alleys).",
+    };
+
+    const assign1 = {
+      id: "assignment-demo-1",
+      title: "History Assessment: Whitechapel 1870–1900",
+      subject: "GCSE History A",
+      dueDate: "2026-08-31",
+      teacherId: teacher.id,
+      teacherName: teacher.name,
+      questions: [q1, q2],
+      assignedTo: [s1.id, s2.id],
+      createdAt: Date.now(),
+    };
+
+    const assign2 = {
+      id: "assignment-demo-2",
+      title: "Python Data Analysis Basics",
+      subject: "Computer Science",
+      dueDate: "2026-09-05",
+      teacherId: teacher.id,
+      teacherName: teacher.name,
+      questions: [
+        {
+          id: "q-cs-1",
+          text: "Explain the difference between a list and a tuple in Python, providing code examples for each.",
+          maxMarks: 5,
+          markScheme: "2 marks for mutability distinction. 1 mark for syntax representation. 2 marks for valid python code examples.",
+        }
+      ],
+      assignedTo: [s1.id, s2.id],
+      createdAt: Date.now() - 86400000,
+    };
+
+    await Promise.all([
+      sSet(`assignment:${assign1.id}`, assign1),
+      sSet(`assignment:${assign2.id}`, assign2)
+    ]);
+
+    // Pre-populate student 1 submission for Assignment 1
+    const sub1 = {
+      id: `submission:${assign1.id}::${s1.id}`,
+      assignmentId: assign1.id,
+      studentId: s1.id,
+      studentName: s1.name,
+      status: "submitted",
+      answers: {
+        [q1.id]: {
+          mode: "text",
+          text: "One feature of the growth of socialism in Whitechapel was the spread of socialist ideas among the poorer groups in society. Migrants from Eastern Europe and workers in 'sweated' trades were particularly drawn to these ideas because of the harsh conditions they lived and worked in. Another feature was the founding of socialist organisations such as the International Workers' Educational Club and the publication of a newspaper called The Workers' Friend, which helped to spread socialist beliefs across the area.",
+        },
+        [q2.id]: {
+          mode: "text",
+          text: "Rookeries were overcrowded lodging houses where thousands lived in filth. This desperation led many people to commit petty theft and prostitution to survive. The narrow unlit alleys made it easy for criminals to escape police.",
+        }
+      },
+      grades: {
+        [q1.id]: {
+          marksAwarded: 4,
+          teacherInsight: "Full points allocated. Accurately mentions Eastern European migrants, sweated trades, International Workers' Educational Club, and The Workers' Friend.",
+          studentFeedback: "Excellent precise contextual detail. Great job!",
+        }
+      },
+      submittedAt: Date.now() - 3600000,
+    };
+
+    // Pre-populate student 2 submission (Pending grading)
+    const sub2 = {
+      id: `submission:${assign1.id}::${s2.id}`,
+      assignmentId: assign1.id,
+      studentId: s2.id,
+      studentName: s2.name,
+      status: "submitted",
+      answers: {
+        [q1.id]: {
+          mode: "text",
+          text: "Socialism grew because poor people lived in slums. They had socialist clubs and printed newspapers to share ideas.",
+        }
+      },
+      grades: {},
+      submittedAt: Date.now() - 1800000,
+    };
+
+    await Promise.all([
+      sSet(sub1.id, sub1),
+      sSet(sub2.id, sub2)
+    ]);
+  }
+}
+
+/* ============================== AI GRADING MOCK ============================== */
 
 async function gradeAnswerWithAI(question, answer) {
   await new Promise((resolve) => setTimeout(resolve, 850));
@@ -369,81 +484,16 @@ function HomeView({ onSelectRole, onDemoLogin }) {
 function LoginScreen({ onLogin, notify, initialRole = "student" }) {
   const [role, setRole] = useState(initialRole);
   const [name, setName] = useState("");
-  const [seeding, setSeeding] = useState(false);
-  const [seeded, setSeeded] = useState(false);
-
-  useEffect(() => {
-    (async () => {
-      const t = await sGet("user:teacher-demo");
-      setSeeded(!!t);
-    })();
-  }, []);
-
-  const seedDemo = useCallback(async () => {
-    setSeeding(true);
-    try {
-      const teacher = { id: "teacher-demo", name: "Ms. Sarah Bennett", role: "teacher" };
-      const s1 = { id: "student-demo-1", name: "Faraz Khan", role: "student" };
-      const s2 = { id: "student-demo-2", name: "Aliya Mohammed", role: "student" };
-      await Promise.all([sSet(`user:${teacher.id}`, teacher), sSet(`user:${s1.id}`, s1), sSet(`user:${s2.id}`, s2)]);
-
-      const existingAssignments = await sLoadAll("assignment:");
-      if (!existingAssignments.some((a) => a.id === "assignment-demo-1")) {
-        const q1 = {
-          id: "q-demo-1",
-          text: "Describe two features of the growth of socialism in Whitechapel.",
-          maxMarks: 4,
-          markScheme:
-            "Award 1 mark for each valid feature identified (up to 2 marks). Award up to 2 further marks for accurate supporting detail tied precisely to each feature (e.g. naming a specific migrant group, organisation, or publication). Generalised support without a specific name earns at most 1 of the 2 detail marks.",
-        };
-        const assignment = {
-          id: "assignment-demo-1",
-          title: "Homework Week 1",
-          subject: "GCSE History A",
-          dueDate: "2026-08-31",
-          teacherId: teacher.id,
-          teacherName: teacher.name,
-          questions: [q1],
-          assignedTo: [s1.id, s2.id],
-          createdAt: Date.now(),
-        };
-        await sSet(`assignment:${assignment.id}`, assignment);
-
-        const submission = {
-          id: `submission:${assignment.id}::${s1.id}`,
-          assignmentId: assignment.id,
-          studentId: s1.id,
-          studentName: s1.name,
-          status: "submitted",
-          answers: {
-            [q1.id]: {
-              mode: "text",
-              text:
-                "One feature of the growth of socialism in Whitechapel was the spread of socialist ideas among the poorer groups in society. Migrants from Eastern Europe and workers in 'sweated' trades were particularly drawn to these ideas because of the harsh conditions they lived and worked in. Another feature was the founding of socialist organisations such as the International Workers' Educational Club and the publication of a newspaper called The Workers' Friend, which helped to spread socialist beliefs across the area.",
-            },
-          },
-          grades: {},
-          submittedAt: Date.now(),
-        };
-        await sSet(`submission:${assignment.id}::${s1.id}`, submission);
-      }
-      setSeeded(true);
-      notify("Demo environment ready.");
-    } catch (e) {
-      notify("Couldn't set up demo data.", "error");
-    } finally {
-      setSeeding(false);
-    }
-  }, [notify]);
 
   const quickLogin = async (id, name, role) => {
-    if (!seeded) await seedDemo();
+    await seedInitialData();
     onLogin({ id, name, role });
   };
 
   const manualLogin = async () => {
     const trimmed = name.trim();
     if (!trimmed) return;
+    await seedInitialData();
     const id = `${role}-${trimmed.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
     const user = { id, name: trimmed, role };
     await sSet(`user:${id}`, user);
@@ -457,14 +507,14 @@ function LoginScreen({ onLogin, notify, initialRole = "student" }) {
         <p style={{ color: "var(--ink-soft)", fontSize: 14, marginBottom: 24 }}>Select a quick demo profile or create your account below.</p>
 
         <div className="eq-quick-row">
-          <button className="eq-quick-card" onClick={() => quickLogin("teacher-demo", "Ms. Sarah Bennett", "teacher")} disabled={seeding}>
+          <button className="eq-quick-card" onClick={() => quickLogin("teacher-demo", "Ms. Sarah Bennett", "teacher")}>
             <div className="eq-quick-avatar">SB</div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 14 }}>Ms. Sarah Bennett</div>
               <div style={{ fontSize: 12, color: "var(--ink-soft)" }}>Teacher Profile (Demo)</div>
             </div>
           </button>
-          <button className="eq-quick-card" onClick={() => quickLogin("student-demo-1", "Faraz Khan", "student")} disabled={seeding}>
+          <button className="eq-quick-card" onClick={() => quickLogin("student-demo-1", "Faraz Khan", "student")}>
             <div className="eq-quick-avatar student">FK</div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 14 }}>Faraz Khan</div>
@@ -539,7 +589,6 @@ function SubmissionForm({ assignment, user, existing, onBack, notify, onSaved })
     return init;
   });
   const [saving, setSaving] = useState(false);
-  const fileInputs = useRef({});
 
   const setMode = (qid, mode) => setAnswers((prev) => ({ ...prev, [qid]: { ...prev[qid], mode } }));
   const setText = (qid, text) => setAnswers((prev) => ({ ...prev, [qid]: { ...prev[qid], text } }));
@@ -573,7 +622,7 @@ function SubmissionForm({ assignment, user, existing, onBack, notify, onSaved })
         submittedAt: submit ? Date.now() : existing ? existing.submittedAt : null,
       };
       await sSet(id, record);
-      notify(submit ? "Assignment submitted." : "Draft saved.");
+      notify(submit ? "Assignment submitted successfully." : "Draft saved.");
       onSaved(record);
     } catch (e) {
       notify("Couldn't save your work.", "error");
@@ -591,7 +640,7 @@ function SubmissionForm({ assignment, user, existing, onBack, notify, onSaved })
       <p className="eq-sub">{assignment.subject} · {totalMarks} marks total · Set by {assignment.teacherName}</p>
 
       {assignment.questions.map((q, i) => {
-        const a = answers[q.id];
+        const a = answers[q.id] || { mode: "text", text: "" };
         return (
           <div key={q.id} className="eq-card" style={{ marginBottom: 18 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
@@ -621,24 +670,14 @@ function SubmissionForm({ assignment, user, existing, onBack, notify, onSaved })
               />
             ) : (
               <div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  style={{ display: "none" }}
-                  ref={(el) => (fileInputs.current[q.id] = el)}
-                  onChange={(e) => handleFile(q.id, e.target.files[0])}
-                />
-                {a.previewUrl ? (
-                  <div>
-                    <img src={a.previewUrl} alt="Scan preview" className="eq-scan-preview" style={{ marginBottom: 12 }} />
-                    <button className="eq-btn eq-btn-ghost eq-btn-sm" onClick={() => fileInputs.current[q.id].click()}>
-                      Replace image scan
-                    </button>
-                  </div>
-                ) : (
-                  <div className="eq-dropzone" onClick={() => fileInputs.current[q.id].click()}>
-                    <Upload size={26} style={{ marginBottom: 8, opacity: 0.6 }} />
-                    <div>Click to select or upload a photo of your handwritten paper</div>
+                <label className="eq-dropzone" style={{ display: "block" }}>
+                  <Upload size={24} style={{ marginBottom: 8 }} />
+                  <div>Upload photo or document scan</div>
+                  <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => handleFile(q.id, e.target.files[0])} />
+                </label>
+                {a.previewUrl && (
+                  <div style={{ marginTop: 12 }}>
+                    <img src={a.previewUrl} alt="Scan preview" className="eq-scan-preview" />
                   </div>
                 )}
               </div>
@@ -647,409 +686,46 @@ function SubmissionForm({ assignment, user, existing, onBack, notify, onSaved })
         );
       })}
 
-      <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
-        <button className="eq-btn eq-btn-ghost" onClick={() => save(false)} disabled={saving}>
-          Save draft
-        </button>
+      <div style={{ display: "flex", gap: 12, justifyContent: "flex-end" }}>
+        <button className="eq-btn eq-btn-ghost" onClick={() => save(false)} disabled={saving}>Save Draft</button>
         <button className="eq-btn eq-btn-red" onClick={() => save(true)} disabled={saving}>
-          <Send size={15} /> Submit assignment
+          {saving ? <Loader2 size={16} className="eq-spin" /> : <Send size={16} />} Submit Assignment
         </button>
       </div>
     </div>
   );
 }
 
-/* ============================== TEACHER GRADING STUDIO ============================== */
-
-function GradingStudio({ assignment, submission, onBack, notify }) {
-  const [sub, setSub] = useState(submission);
-  const [qIndex, setQIndex] = useState(0);
-  const [grading, setGrading] = useState(false);
-
-  const q = assignment.questions[qIndex];
-  const ans = sub.answers[q.id] || { mode: "text", text: "" };
-  const g = sub.grades[q.id] || {};
-
-  const handleGradeAI = async () => {
-    setGrading(true);
-    try {
-      const res = await gradeAnswerWithAI(q, ans);
-      const updatedGrades = { ...sub.grades, [q.id]: res };
-      const updatedSub = { ...sub, grades: updatedGrades };
-      await sSet(sub.id, updatedSub);
-      setSub(updatedSub);
-      notify("Evaluated with AI.");
-    } catch (e) {
-      notify("Failed to evaluate answer.", "error");
-    } finally {
-      setGrading(false);
-    }
-  };
-
-  const setManualMarks = async (marks) => {
-    const updatedGrades = {
-      ...sub.grades,
-      [q.id]: { ...g, marksAwarded: marks },
-    };
-    const updatedSub = { ...sub, grades: updatedGrades };
-    await sSet(sub.id, updatedSub);
-    setSub(updatedSub);
-  };
-
-  const setFinalize = async (status) => {
-    const updatedSub = { ...sub, status };
-    await sSet(sub.id, updatedSub);
-    setSub(updatedSub);
-    notify(status === "finalized" ? "Grades published to student." : "Status updated.");
-  };
-
-  return (
-    <div>
-      <button className="eq-back-link" onClick={onBack}><ArrowLeft size={15} /> Back to submissions grid</button>
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24 }}>
-        <div>
-          <h1 className="eq-h1 eq-serif">Grading: {sub.studentName}</h1>
-          <p className="eq-sub" style={{ margin: 0 }}>{assignment.title} · {assignment.subject}</p>
-        </div>
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <StatusChip status={sub.status} />
-          {sub.status !== "finalized" ? (
-            <button className="eq-btn eq-btn-blue eq-btn-sm" onClick={() => setFinalize("finalized")}>
-              Publish grades
-            </button>
-          ) : (
-            <button className="eq-btn eq-btn-ghost eq-btn-sm" onClick={() => setFinalize("submitted")}>
-              Reopen
-            </button>
-          )}
-        </div>
-      </div>
-
-      <div className="eq-grading-layout">
-        <div className="eq-q-nav">
-          {assignment.questions.map((item, idx) => (
-            <button
-              key={item.id}
-              className={`eq-q-nav-btn ${idx === qIndex ? "active" : ""}`}
-              onClick={() => setQIndex(idx)}
-            >
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 13.5 }}>Q{idx + 1}</div>
-                <div style={{ fontSize: 11.5, color: "var(--ink-soft)" }}>{item.maxMarks} marks</div>
-              </div>
-              <MarkBadge marks={sub.grades[item.id]?.marksAwarded} maxMarks={item.maxMarks} size="sm" />
-            </button>
-          ))}
-        </div>
-
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-          <div className="eq-card">
-            <div className="eq-section-title">Question {qIndex + 1} Prompt</div>
-            <div style={{ fontSize: 16, fontWeight: 600 }}>{q.text}</div>
-          </div>
-
-          <div className="eq-card">
-            <div className="eq-section-title">Student Response</div>
-            {ans.mode === "image" ? (
-              <div>
-                {ans.previewUrl && <img src={ans.previewUrl} alt="Handwritten page" className="eq-scan-preview" style={{ marginBottom: 12 }} />}
-                {g.transcribedText && (
-                  <div style={{ background: "var(--paper)", padding: 14, borderRadius: 6, fontSize: 14, border: "1px solid var(--line)" }}>
-                    <strong>OCR Transcription:</strong> {g.transcribedText}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="eq-answer-box">{ans.text || "(No answer submitted)"}</div>
-            )}
-          </div>
-
-          <div className="eq-card">
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-              <div className="eq-section-title" style={{ margin: 0 }}>Rubric Evaluation & AI Suggestions</div>
-              <button className="eq-btn eq-btn-red eq-btn-sm" onClick={handleGradeAI} disabled={grading}>
-                {grading ? <Loader2 size={14} className="eq-spin" /> : <Sparkles size={14} />} Grade with AI
-              </button>
-            </div>
-
-            {g.marksAwarded !== undefined ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-                  <MarkBadge marks={g.marksAwarded} maxMarks={q.maxMarks} />
-                  <div>
-                    <div style={{ fontSize: 12, color: "var(--ink-soft)", fontWeight: 700, textTransform: "uppercase" }}>Manual Point Override:</div>
-                    <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                      {Array.from({ length: q.maxMarks + 1 }, (_, i) => (
-                        <button
-                          key={i}
-                          className={`eq-btn eq-btn-sm ${g.marksAwarded === i ? "eq-btn-primary" : "eq-btn-ghost"}`}
-                          onClick={() => setManualMarks(i)}
-                        >
-                          {i}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {g.teacherInsight && (
-                  <div className="eq-insight-box">
-                    <strong>Teacher Insight:</strong> {g.teacherInsight}
-                  </div>
-                )}
-                {g.studentFeedback && (
-                  <div className="eq-feedback-box">
-                    <strong>Student Feedback:</strong> {g.studentFeedback}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div style={{ textAlign: "center", padding: "30px 20px", color: "var(--ink-soft)" }}>
-                Click <strong>"Grade with AI"</strong> above to evaluate this response against the rubric.
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ============================== ASSIGNMENT BUILDER ============================== */
-
-function AssignmentBuilder({ user, onBack, notify, onCreated }) {
-  const [title, setTitle] = useState("");
-  const [subject, setSubject] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [questions, setQuestions] = useState([
-    { id: uid("q"), text: "", maxMarks: 4, markScheme: "" }
-  ]);
-
-  const addQ = () => setQuestions([...questions, { id: uid("q"), text: "", maxMarks: 4, markScheme: "" }]);
-  const removeQ = (idx) => setQuestions(questions.filter((_, i) => i !== idx));
-  const updateQ = (idx, key, val) => {
-    const updated = [...questions];
-    updated[idx][key] = val;
-    setQuestions(updated);
-  };
-
-  const save = async () => {
-    if (!title.trim() || !subject.trim()) {
-      notify("Please complete title and subject.", "error");
-      return;
-    }
-    const id = uid("assignment");
-    const newAssignment = {
-      id,
-      title: title.trim(),
-      subject: subject.trim(),
-      dueDate,
-      teacherId: user.id,
-      teacherName: user.name,
-      questions,
-      assignedTo: ["student-demo-1", "student-demo-2"],
-      createdAt: Date.now(),
-    };
-    await sSet(`assignment:${id}`, newAssignment);
-    notify("Assignment created.");
-    onCreated();
-  };
-
-  return (
-    <div>
-      <button className="eq-back-link" onClick={onBack}><ArrowLeft size={15} /> Back to teacher dashboard</button>
-      <h1 className="eq-h1 eq-serif">Create New Assignment</h1>
-      <p className="eq-sub">Set up questions and rubric criteria for automated feedback.</p>
-
-      <div className="eq-card" style={{ marginBottom: 20 }}>
-        <div className="eq-row2">
-          <div className="eq-field">
-            <label className="eq-label">Assignment Title</label>
-            <input className="eq-input" placeholder="e.g. Unit 3 Midterm Exam" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-          <div className="eq-field">
-            <label className="eq-label">Subject / Class</label>
-            <input className="eq-input" placeholder="e.g. GCSE History A" value={subject} onChange={(e) => setSubject(e.target.value)} />
-          </div>
-        </div>
-        <div className="eq-field" style={{ margin: 0 }}>
-          <label className="eq-label">Due Date</label>
-          <input type="date" className="eq-input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-        </div>
-      </div>
-
-      {questions.map((q, idx) => (
-        <div key={q.id} className="eq-q-editor">
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-            <div className="eq-q-num">QUESTION {idx + 1}</div>
-            {questions.length > 1 && (
-              <button className="eq-btn eq-btn-ghost eq-btn-sm" onClick={() => removeQ(idx)}>
-                <Trash2 size={13} /> Remove
-              </button>
-            )}
-          </div>
-          <div className="eq-field">
-            <label className="eq-label">Question Text</label>
-            <input className="eq-input" value={q.text} onChange={(e) => updateQ(idx, "text", e.target.value)} placeholder="Type prompt here..." />
-          </div>
-          <div className="eq-row2">
-            <div className="eq-field">
-              <label className="eq-label">Max Points</label>
-              <input type="number" className="eq-input" value={q.maxMarks} onChange={(e) => updateQ(idx, "maxMarks", parseInt(e.target.value) || 1)} />
-            </div>
-            <div className="eq-field">
-              <label className="eq-label">Mark Scheme / Criteria</label>
-              <textarea className="eq-textarea" value={q.markScheme} onChange={(e) => updateQ(idx, "markScheme", e.target.value)} placeholder="Rubric guidance for AI..." />
-            </div>
-          </div>
-        </div>
-      ))}
-
-      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 20 }}>
-        <button className="eq-btn eq-btn-ghost" onClick={addQ}><Plus size={15} /> Add Question</button>
-        <button className="eq-btn eq-btn-primary" onClick={save}>Save & Publish</button>
-      </div>
-    </div>
-  );
-}
-
-/* ============================== DASHBOARDS ============================== */
-
-function TeacherPortal({ user, notify }) {
-  const [view, setView] = useState("list");
-  const [assignments, setAssignments] = useState([]);
-  const [selectedAssignment, setSelectedAssignment] = useState(null);
-  const [submissions, setSubmissions] = useState([]);
-  const [selectedSubmission, setSelectedSubmission] = useState(null);
-
-  const refreshAssignments = useCallback(async () => {
-    const list = await sLoadAll("assignment:");
-    setAssignments(list);
-  }, []);
-
-  useEffect(() => { refreshAssignments(); }, [refreshAssignments]);
-
-  const openSubmissions = async (a) => {
-    setSelectedAssignment(a);
-    const subs = await sLoadAll(`submission:${a.id}::`);
-    setSubmissions(subs);
-    setView("submissions");
-  };
-
-  const openStudio = (sub) => {
-    setSelectedSubmission(sub);
-    setView("studio");
-  };
-
-  if (view === "create") return <AssignmentBuilder user={user} onBack={() => setView("list")} notify={notify} onCreated={() => { setView("list"); refreshAssignments(); }} />;
-  if (view === "studio") return <GradingStudio assignment={selectedAssignment} submission={selectedSubmission} onBack={() => openSubmissions(selectedAssignment)} notify={notify} />;
-
-  if (view === "submissions") {
-    return (
-      <div>
-        <button className="eq-back-link" onClick={() => setView("list")}><ArrowLeft size={15} /> Back to dashboard</button>
-        <h1 className="eq-h1 eq-serif">{selectedAssignment.title}</h1>
-        <p className="eq-sub">Student Submissions Grid</p>
-
-        <table className="eq-table">
-          <thead>
-            <tr>
-              <th>Student Name</th>
-              <th>Status</th>
-              <th>Score</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            {submissions.map((s) => {
-              const totalMarks = selectedAssignment.questions.reduce((sum, q) => sum + q.maxMarks, 0);
-              const scored = Object.values(s.grades || {}).reduce((sum, g) => sum + (g.marksAwarded || 0), 0);
-              const hasGrades = Object.keys(s.grades || {}).length > 0;
-              return (
-                <tr key={s.id}>
-                  <td><strong>{s.studentName}</strong></td>
-                  <td><StatusChip status={s.status} /></td>
-                  <td><MarkBadge marks={hasGrades ? scored : null} maxMarks={totalMarks} size="sm" /></td>
-                  <td>
-                    <button className="eq-btn eq-btn-ghost eq-btn-sm" onClick={() => openStudio(s)}>
-                      Grade / Review
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-            {submissions.length === 0 && (
-              <tr>
-                <td colSpan={4} style={{ textAlign: "center", padding: "32px", color: "var(--ink-soft)" }}>No student submissions recorded yet.</td>
-              </tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-
-  return (
-    <div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 24 }}>
-        <div>
-          <h1 className="eq-h1 eq-serif">Teacher Dashboard</h1>
-          <p className="eq-sub" style={{ margin: 0 }}>Review assignments, view progress, and access grading tools.</p>
-        </div>
-        <button className="eq-btn eq-btn-primary" onClick={() => setView("create")}>
-          <Plus size={16} /> New Assignment
-        </button>
-      </div>
-
-      <div className="eq-grid">
-        {assignments.map((a) => (
-          <div key={a.id} className="eq-card eq-assign-card">
-            <div>
-              <div className="eq-assign-title">{a.title}</div>
-              <div className="eq-assign-meta" style={{ marginTop: 4 }}>{a.subject}</div>
-            </div>
-            <div className="eq-stat-row">
-              <span>Questions: <b>{a.questions.length}</b></span>
-              <span>Due: <b>{a.dueDate || "N/A"}</b></span>
-            </div>
-            <button className="eq-btn eq-btn-ghost eq-btn-block" onClick={() => openSubmissions(a)}>
-              View Submissions Grid
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
+/* ============================== STUDENT PORTAL ============================== */
 
 function StudentPortal({ user, notify }) {
   const [assignments, setAssignments] = useState([]);
-  const [selectedAssignment, setSelectedAssignment] = useState(null);
-  const [existingSubmission, setExistingSubmission] = useState(null);
+  const [submissions, setSubmissions] = useState({});
+  const [activeAssign, setActiveAssign] = useState(null);
 
-  const refresh = useCallback(async () => {
+  const loadData = useCallback(async () => {
     const list = await sLoadAll("assignment:");
+    const subList = await sLoadAll("submission:");
     setAssignments(list);
-  }, []);
 
-  useEffect(() => { refresh(); }, [refresh]);
+    const subMap = {};
+    subList.forEach((s) => {
+      if (s.studentId === user.id) subMap[s.assignmentId] = s;
+    });
+    setSubmissions(subMap);
+  }, [user.id]);
 
-  const openForm = async (a) => {
-    setSelectedAssignment(a);
-    const sub = await sGet(`submission:${a.id}::${user.id}`);
-    setExistingSubmission(sub);
-  };
+  useEffect(() => { loadData(); }, [loadData]);
 
-  if (selectedAssignment) {
+  if (activeAssign) {
     return (
       <SubmissionForm
-        assignment={selectedAssignment}
+        assignment={activeAssign}
         user={user}
-        existing={existingSubmission}
-        onBack={() => setSelectedAssignment(null)}
+        existing={submissions[activeAssign.id]}
+        onBack={() => setActiveAssign(null)}
         notify={notify}
-        onSaved={(sub) => setExistingSubmission(sub)}
+        onSaved={() => { setActiveAssign(null); loadData(); }}
       />
     );
   }
@@ -1057,75 +733,313 @@ function StudentPortal({ user, notify }) {
   return (
     <div>
       <h1 className="eq-h1 eq-serif">Student Portal</h1>
-      <p className="eq-sub">Complete assignments and check published feedback.</p>
+      <p className="eq-sub">View assigned coursework, submit responses, and check teacher feedback.</p>
 
       <div className="eq-grid">
-        {assignments.map((a) => (
-          <div key={a.id} className="eq-card eq-assign-card">
-            <div>
-              <div className="eq-assign-title">{a.title}</div>
-              <div className="eq-assign-meta" style={{ marginTop: 4 }}>{a.subject} · Set by {a.teacherName}</div>
+        {assignments.map((a) => {
+          const sub = submissions[a.id];
+          const status = sub ? sub.status : "not-submitted";
+          const totalMax = a.questions.reduce((acc, q) => acc + q.maxMarks, 0);
+
+          let totalScored = 0;
+          let gradedCount = 0;
+          if (sub && sub.grades) {
+            Object.values(sub.grades).forEach((g) => {
+              if (g && g.marksAwarded !== undefined) {
+                totalScored += g.marksAwarded;
+                gradedCount++;
+              }
+            });
+          }
+
+          return (
+            <div key={a.id} className="eq-card eq-assign-card">
+              <div>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
+                  <StatusChip status={status} />
+                  {gradedCount > 0 && <MarkBadge marks={totalScored} maxMarks={totalMax} size="sm" />}
+                </div>
+                <div className="eq-assign-title eq-serif">{a.title}</div>
+                <div className="eq-assign-meta" style={{ marginTop: 6 }}>{a.subject} · Due: {a.dueDate}</div>
+              </div>
+
+              <div className="eq-stat-row">
+                <div>Questions: <b>{a.questions.length}</b></div>
+                <div>Total Marks: <b>{totalMax}</b></div>
+              </div>
+
+              <button className="eq-btn eq-btn-ghost eq-btn-block" onClick={() => setActiveAssign(a)}>
+                {status === "finalized" ? "View Graded Feedback" : status === "submitted" ? "Edit Submission" : "Start Assignment"}
+              </button>
             </div>
-            <button className="eq-btn eq-btn-primary eq-btn-block" onClick={() => openForm(a)}>
-              Open Assignment
-            </button>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
 }
 
-/* ============================== MAIN ENTRY POINT ============================== */
+/* ============================== TEACHER GRADING STUDIO ============================== */
+
+function GradingStudio({ assignment, studentId, onBack, notify }) {
+  const [submission, setSubmission] = useState(null);
+  const [activeQIndex, setActiveQIndex] = useState(0);
+  const [grades, setGrades] = useState({});
+  const [loadingAI, setLoadingAI] = useState({});
+
+  useEffect(() => {
+    (async () => {
+      const subKey = `submission:${assignment.id}::${studentId}`;
+      const sub = await sGet(subKey);
+      setSubmission(sub);
+      if (sub && sub.grades) setGrades(sub.grades);
+    })();
+  }, [assignment.id, studentId]);
+
+  if (!submission) {
+    return <div style={{ padding: 40, textAlign: "center" }}><Loader2 className="eq-spin" /> Loading student submission...</div>;
+  }
+
+  const currentQ = assignment.questions[activeQIndex];
+  const currentAnswer = submission.answers[currentQ.id] || {};
+  const currentGrade = grades[currentQ.id] || {};
+
+  const handleGradeAI = async () => {
+    setLoadingAI((prev) => ({ ...prev, [currentQ.id]: true }));
+    try {
+      const res = await gradeAnswerWithAI(currentQ, currentAnswer);
+      setGrades((prev) => ({ ...prev, [currentQ.id]: res }));
+      notify("AI evaluation generated.");
+    } catch (e) {
+      notify("AI Grading failed.", "error");
+    } finally {
+      setLoadingAI((prev) => ({ ...prev, [currentQ.id]: false }));
+    }
+  };
+
+  const updateGradeField = (field, val) => {
+    setGrades((prev) => ({
+      ...prev,
+      [currentQ.id]: { ...prev[currentQ.id], [field]: val },
+    }));
+  };
+
+  const saveAllGrades = async (finalize = false) => {
+    const subKey = `submission:${assignment.id}::${studentId}`;
+    const updated = {
+      ...submission,
+      grades,
+      status: finalize ? "finalized" : "submitted",
+    };
+    await sSet(subKey, updated);
+    notify(finalize ? "Grading finalized & published to student." : "Grades saved.");
+    if (finalize) onBack();
+  };
+
+  return (
+    <div>
+      <button className="eq-back-link" onClick={onBack}><ArrowLeft size={15} /> Back to dashboard</button>
+      
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+        <div>
+          <h1 className="eq-h1 eq-serif">Grading: {submission.studentName}</h1>
+          <div className="eq-sub" style={{ margin: 0 }}>{assignment.title}</div>
+        </div>
+        <button className="eq-btn eq-btn-red" onClick={() => saveAllGrades(true)}>
+          <CheckCircle2 size={16} /> Finalize & Publish
+        </button>
+      </div>
+
+      <div className="eq-grading-layout">
+        <div className="eq-q-nav">
+          {assignment.questions.map((q, idx) => {
+            const g = grades[q.id];
+            return (
+              <button
+                key={q.id}
+                className={`eq-q-nav-btn ${idx === activeQIndex ? "active" : ""}`}
+                onClick={() => setActiveQIndex(idx)}
+              >
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: "var(--ink-soft)" }}>QUESTION {idx + 1}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600 }}>{q.maxMarks} marks</div>
+                </div>
+                {g && g.marksAwarded !== undefined && <span className="eq-chip eq-chip-green">{g.marksAwarded}/{q.maxMarks}</span>}
+              </button>
+            );
+          })}
+        </div>
+
+        <div>
+          <div className="eq-card" style={{ marginBottom: 20 }}>
+            <div className="eq-section-title"><BookOpen size={14} /> Question & Rubric</div>
+            <p style={{ fontWeight: 600, fontSize: 16 }}>{currentQ.text}</p>
+            <div style={{ background: "var(--paper)", padding: 12, borderRadius: 6, fontSize: 13.5, color: "var(--ink-soft)" }}>
+              <strong>Mark Scheme:</strong> {currentQ.markScheme}
+            </div>
+          </div>
+
+          <div className="eq-card" style={{ marginBottom: 20 }}>
+            <div className="eq-section-title"><PenLine size={14} /> Student Answer</div>
+            {currentAnswer.mode === "image" && currentAnswer.previewUrl ? (
+              <img src={currentAnswer.previewUrl} alt="Student response" className="eq-scan-preview" />
+            ) : (
+              <div className="eq-answer-box">{currentAnswer.text || "No response provided."}</div>
+            )}
+          </div>
+
+          <div className="eq-card">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+              <div className="eq-section-title" style={{ margin: 0 }}><Sparkles size={14} /> Evaluation & Feedback</div>
+              <button className="eq-btn eq-btn-blue eq-btn-sm" onClick={handleGradeAI} disabled={loadingAI[currentQ.id]}>
+                {loadingAI[currentQ.id] ? <Loader2 size={14} className="eq-spin" /> : <Sparkles size={14} />} Auto-Evaluate with AI
+              </button>
+            </div>
+
+            <div className="eq-field">
+              <label className="eq-label">Marks Awarded (Max: {currentQ.maxMarks})</label>
+              <input
+                type="number"
+                className="eq-input"
+                style={{ width: 120 }}
+                max={currentQ.maxMarks}
+                min={0}
+                value={currentGrade.marksAwarded ?? ""}
+                onChange={(e) => updateGradeField("marksAwarded", parseInt(e.target.value) || 0)}
+              />
+            </div>
+
+            <div className="eq-field">
+              <label className="eq-label">Teacher Insight (Internal)</label>
+              <textarea
+                className="eq-textarea"
+                rows={3}
+                value={currentGrade.teacherInsight || ""}
+                onChange={(e) => updateGradeField("teacherInsight", e.target.value)}
+              />
+            </div>
+
+            <div className="eq-field">
+              <label className="eq-label">Student Feedback (Visible to student)</label>
+              <textarea
+                className="eq-textarea"
+                rows={3}
+                value={currentGrade.studentFeedback || ""}
+                onChange={(e) => updateGradeField("studentFeedback", e.target.value)}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ============================== TEACHER DASHBOARD ============================== */
+
+function TeacherDashboard({ user, notify }) {
+  const [assignments, setAssignments] = useState([]);
+  const [submissions, setSubmissions] = useState([]);
+  const [gradingTarget, setGradingTarget] = useState(null);
+
+  const loadData = useCallback(async () => {
+    const list = await sLoadAll("assignment:");
+    const subList = await sLoadAll("submission:");
+    setAssignments(list);
+    setSubmissions(subList);
+  }, []);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  if (gradingTarget) {
+    return (
+      <GradingStudio
+        assignment={gradingTarget.assignment}
+        studentId={gradingTarget.studentId}
+        onBack={() => { setGradingTarget(null); loadData(); }}
+        notify={notify}
+      />
+    );
+  }
+
+  return (
+    <div>
+      <h1 className="eq-h1 eq-serif">Teacher Dashboard</h1>
+      <p className="eq-sub">Welcome back, {user.name}. Review student submissions and manage assessments.</p>
+
+      <div style={{ marginBottom: 32 }}>
+        <h2 className="eq-serif" style={{ fontSize: 20, marginBottom: 14 }}>Submissions Awaiting Review</h2>
+        {submissions.length === 0 ? (
+          <div className="eq-card" style={{ color: "var(--ink-soft)" }}>No submissions recorded yet.</div>
+        ) : (
+          <table className="eq-table">
+            <thead>
+              <tr>
+                <th>Student</th>
+                <th>Assignment</th>
+                <th>Status</th>
+                <th>Submitted Date</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {submissions.map((s) => {
+                const assign = assignments.find((a) => a.id === s.assignmentId);
+                return (
+                  <tr key={s.id}>
+                    <td style={{ fontWeight: 600 }}>{s.studentName}</td>
+                    <td>{assign ? assign.title : s.assignmentId}</td>
+                    <td><StatusChip status={s.status} /></td>
+                    <td className="eq-mono" style={{ fontSize: 12 }}>{s.submittedAt ? new Date(s.submittedAt).toLocaleDateString() : "–"}</td>
+                    <td>
+                      <button
+                        className="eq-btn eq-btn-ghost eq-btn-sm"
+                        onClick={() => setGradingTarget({ assignment: assign, studentId: s.studentId })}
+                      >
+                        <Eye size={14} /> Grade
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ============================== MAIN APP ROUTER ============================== */
 
 export default function App() {
   const [user, setUser] = useState(null);
-  const [viewState, setViewState] = useState("home"); // home | login
   const [toast, setToast] = useState(null);
 
-  const notify = useCallback((message, type = "success") => {
+  const notify = (message, type = "success") => {
     setToast({ message, type });
-    setTimeout(() => setToast(null), 3000);
-  }, []);
+    setTimeout(() => setToast(null), 3500);
+  };
 
-  const handleDemoLogin = (id, name, role) => {
-    const u = { id, name, role };
-    setUser(u);
-    setViewState("app");
+  const handleDemoLogin = async (id, name, role) => {
+    await seedInitialData();
+    setUser({ id, name, role });
   };
 
   return (
     <div className="eq-root">
       <GlobalStyle />
-      <Navbar
-        user={user}
-        onLogout={() => { setUser(null); setViewState("home"); }}
-        onGoHome={() => setViewState("home")}
-      />
-
-      <div className="eq-shell">
-        {viewState === "home" && !user && (
-          <HomeView
-            onSelectRole={(role) => setViewState("login")}
-            onDemoLogin={handleDemoLogin}
-          />
+      <Navbar user={user} onLogout={() => setUser(null)} onGoHome={() => setUser(null)} />
+      
+      <main className="eq-shell">
+        {!user ? (
+          <HomeView onSelectRole={() => {}} onDemoLogin={handleDemoLogin} />
+        ) : user.role === "teacher" ? (
+          <TeacherDashboard user={user} notify={notify} />
+        ) : (
+          <StudentPortal user={user} notify={notify} />
         )}
-
-        {(viewState === "login" || (!user && viewState !== "home")) && (
-          <LoginScreen
-            onLogin={(u) => { setUser(u); setViewState("app"); }}
-            notify={notify}
-          />
-        )}
-
-        {user && (
-          user.role === "teacher" ? (
-            <TeacherPortal user={user} notify={notify} />
-          ) : (
-            <StudentPortal user={user} notify={notify} />
-          )
-        )}
-      </div>
+      </main>
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>
